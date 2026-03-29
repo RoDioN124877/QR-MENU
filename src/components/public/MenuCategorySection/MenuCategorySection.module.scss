@@ -1,0 +1,29 @@
+.section {
+  display: grid;
+  gap: 16px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font-size: 26px;
+  font-weight: 800;
+  color: #111827;
+}
+
+.items {
+  display: grid;
+  gap: 14px;
+}
+
+.empty {
+  padding: 20px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px dashed #d1d5db;
+  color: #6b7280;
+}

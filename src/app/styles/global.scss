@@ -1,0 +1,11 @@
+@use './reset.scss';
+@use './variables.scss';
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    Inter,
+    Arial,
+    sans-serif;
+}

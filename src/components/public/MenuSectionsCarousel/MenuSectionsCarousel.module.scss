@@ -1,0 +1,55 @@
+.section {
+  display: grid;
+}
+
+.scroller {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(120px, 150px);
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.card {
+  padding: 8px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  min-height: 130px;
+}
+
+.active {
+  background: #111827;
+  color: #ffffff;
+}
+
+.image,
+.imagePlaceholder {
+  width: 100%;
+  height: 74px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.imagePlaceholder {
+  display: grid;
+  place-items: center;
+  background: #f3f4f6;
+  color: #111827;
+  font-weight: 800;
+}
+
+.active .imagePlaceholder {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.title {
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 600;
+}
