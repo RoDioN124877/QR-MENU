@@ -143,6 +143,7 @@ export default function MenuPage() {
           )}
         </div>
       </div>
+
     </main>
   );
 }

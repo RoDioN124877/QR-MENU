@@ -1,480 +1,752 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { menuItemsApi } from '../../../api/menuItemsApi';
-import { useAdminMenuItems } from '../../../features/menu-items/hooks/useAdminMenuItems';
-import { useAdminCategories } from '../../../features/categories/hooks/useAdminCategories';
-import { MenuItemForm } from '../../../components/admin/MenuItemForm/MenuItemForm';
-import { routePaths } from '../../../app/router/routePaths';
-import type { MenuItem } from '../../../types/menu-item.types';
-import { formatPrice } from '../../../utils/formatPrice';
-import {
-  STORAGE_BUCKETS,
-  createMenuItemImagePath,
-  getPublicFileUrl,
-  uploadFileToBucket,
-} from '../../../api/storageApi';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
+import { supabase } from '../../../api/supabase';
+import { MenuItemVolumesEditor } from '../../../components/admin/MenuItemVolumesEditor/MenuItemVolumesEditor';
 import styles from './AdminMenuItemsPage.module.scss';
+import { Link } from 'react-router-dom';
+import { routePaths } from '../../../app/router/routePaths';
 
-type FormValues = {
-  category_id: string;
+type MenuSection = {
+  id: string;
   title: string;
-  description: string;
-  price: number;
-  is_available: boolean;
+  sort_order: number;
   is_active: boolean;
 };
 
+type Category = {
+  id: string;
+  section_id: string;
+  title: string;
+  sort_order: number;
+  is_active: boolean;
+};
+
+type MenuItem = {
+  id: string;
+  category_id: string;
+  title: string;
+  description: string | null;
+  price: number;
+  old_price: number | null;
+  badge_text: string | null;
+  image_url: string | null;
+  is_available: boolean;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+type MenuItemWithMeta = MenuItem & {
+  categoryTitle: string;
+  sectionTitle: string;
+};
+
+type MenuItemFormState = {
+  category_id: string;
+  title: string;
+  description: string;
+  price: string;
+  old_price: string;
+  badge_text: string;
+  image_url: string;
+  is_available: boolean;
+  is_active: boolean;
+  sort_order: string;
+};
+
+const emptyForm: MenuItemFormState = {
+  category_id: '',
+  title: '',
+  description: '',
+  price: '',
+  old_price: '',
+  badge_text: '',
+  image_url: '',
+  is_available: true,
+  is_active: true,
+  sort_order: '0',
+};
+
+const badgeOptions = [
+  { value: '', label: 'Без бейджа' },
+  { value: 'Хит', label: 'Хит' },
+  { value: 'Новинка', label: 'Новинка' },
+  { value: 'Острое', label: 'Острое' },
+  { value: 'Топ', label: 'Топ' },
+];
+
+function slugifyFileName(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9\-_.а-яё]/gi, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export default function AdminMenuItemsPage() {
-  const {
-    menuItems,
-    isLoading: menuItemsLoading,
-    error: menuItemsError,
-    reload,
-  } = useAdminMenuItems();
+  const [sections, setSections] = useState<MenuSection[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<MenuItem[]>([]);
 
-  const {
-    categories,
-    isLoading: categoriesLoading,
-    error: categoriesError,
-  } = useAdminCategories();
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
-  const [createLoading, setCreateLoading] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [rowLoadingId, setRowLoadingId] = useState<string | null>(null);
-  const [uploadingImageId, setUploadingImageId] = useState<string | null>(null);
-  const [pageMessage, setPageMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const editingItem = useMemo(
-    () => menuItems.find((item) => item.id === editingId) ?? null,
-    [menuItems, editingId],
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [form, setForm] = useState<MenuItemFormState>(emptyForm);
+  const [search, setSearch] = useState('');
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    const [sectionsResult, categoriesResult, itemsResult] = await Promise.all([
+      supabase.from('menu_sections').select('*').order('sort_order', { ascending: true }),
+      supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+      supabase.from('menu_items').select('*').order('sort_order', { ascending: true }),
+    ]);
+
+    const firstError =
+      sectionsResult.error ?? categoriesResult.error ?? itemsResult.error;
+
+    if (firstError) {
+      setError(firstError.message);
+      setIsLoading(false);
+      return;
+    }
+
+    setSections((sectionsResult.data ?? []) as MenuSection[]);
+    setCategories((categoriesResult.data ?? []) as Category[]);
+    setItems((itemsResult.data ?? []) as MenuItem[]);
+    setIsLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const activeSections = useMemo(
+    () =>
+      sections
+        .filter((section) => section.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [sections],
   );
 
-  function getCategoryTitle(categoryId: string) {
-    return categories.find((category) => category.id === categoryId)?.title ?? 'Без категории';
+  const categoriesGroupedBySection = useMemo(() => {
+    return activeSections.map((section) => ({
+      section,
+      categories: categories
+        .filter((category) => category.section_id === section.id && category.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    }));
+  }, [activeSections, categories]);
+
+  const itemsWithMeta = useMemo<MenuItemWithMeta[]>(() => {
+    const prepared = items
+      .map((item) => {
+        const category = categories.find((currentCategory) => currentCategory.id === item.category_id);
+        const section = sections.find((currentSection) => currentSection.id === category?.section_id);
+
+        return {
+          ...item,
+          categoryTitle: category?.title ?? 'Без категории',
+          sectionTitle: section?.title ?? 'Без раздела',
+        };
+      })
+      .sort((a, b) => a.sort_order - b.sort_order);
+
+    const normalizedSearch = search.trim().toLowerCase();
+
+    if (!normalizedSearch) {
+      return prepared;
+    }
+
+    return prepared.filter((item) => {
+      return (
+        item.title.toLowerCase().includes(normalizedSearch) ||
+        (item.description ?? '').toLowerCase().includes(normalizedSearch) ||
+        item.categoryTitle.toLowerCase().includes(normalizedSearch) ||
+        item.sectionTitle.toLowerCase().includes(normalizedSearch) ||
+        (item.badge_text ?? '').toLowerCase().includes(normalizedSearch)
+      );
+    });
+  }, [items, categories, sections, search]);
+
+  function resetForm() {
+    setEditingItemId(null);
+    setForm(emptyForm);
+    setError(null);
+    setSuccessMessage(null);
   }
 
-  async function handleCreate(values: FormValues) {
-    setPageMessage(null);
-    setCreateLoading(true);
+  function startEdit(item: MenuItem) {
+    setEditingItemId(item.id);
+    setError(null);
+    setSuccessMessage(null);
+
+    setForm({
+      category_id: item.category_id,
+      title: item.title,
+      description: item.description ?? '',
+      price: String(item.price ?? ''),
+      old_price: item.old_price !== null ? String(item.old_price) : '',
+      badge_text: item.badge_text ?? '',
+      image_url: item.image_url ?? '',
+      is_available: item.is_available,
+      is_active: item.is_active,
+      sort_order: String(item.sort_order ?? 0),
+    });
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
+  }
+
+  function updateForm<K extends keyof MenuItemFormState>(key: K, value: MenuItemFormState[K]) {
+    setForm((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  }
+
+  async function handleImageUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setError(null);
+    setSuccessMessage(null);
+    setIsUploadingImage(true);
+
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? 'jpg';
+    const baseName =
+      slugifyFileName(form.title || file.name.replace(/\.[^/.]+$/, '')) || 'menu-item';
+    const filePath = `items/${Date.now()}-${baseName}.${extension}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('menu-items')
+      .upload(filePath, file, {
+        cacheControl: '3600',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      setError(uploadError.message);
+      setIsUploadingImage(false);
+      event.target.value = '';
+      return;
+    }
+
+    const { data } = supabase.storage.from('menu-items').getPublicUrl(filePath);
+
+    updateForm('image_url', data.publicUrl);
+    setSuccessMessage('Картинка загружена');
+    setIsUploadingImage(false);
+    event.target.value = '';
+  }
+
+  function removeImage() {
+    updateForm('image_url', '');
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    if (!form.category_id) {
+      setError('Выбери категорию');
+      setIsSaving(false);
+      return;
+    }
+
+    if (!form.title.trim()) {
+      setError('Введите название блюда');
+      setIsSaving(false);
+      return;
+    }
+
+    if (!form.price.trim()) {
+      setError('Введите цену');
+      setIsSaving(false);
+      return;
+    }
 
     const nextSortOrder =
-      menuItems.length > 0 ? Math.max(...menuItems.map((item) => item.sort_order)) + 1 : 1;
+      editingItemId
+        ? undefined
+        : items.length > 0
+          ? Math.max(...items.map((item) => item.sort_order)) + 1
+          : 1;
 
-    const result = await menuItemsApi.createMenuItem({
-      category_id: values.category_id,
-      title: values.title,
-      description: values.description,
-      price: values.price,
-      image_url: null,
-      is_available: values.is_available,
-      is_active: values.is_active,
-      sort_order: nextSortOrder,
-    });
+    const payload = {
+      category_id: form.category_id,
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      price: Number(form.price),
+      old_price: form.old_price.trim() ? Number(form.old_price) : null,
+      badge_text: form.badge_text.trim() || null,
+      image_url: form.image_url.trim() || null,
+      is_available: form.is_available,
+      is_active: form.is_active,
+      sort_order: Number(form.sort_order || 0),
+      updated_at: new Date().toISOString(),
+    };
 
-    setCreateLoading(false);
+    if (editingItemId) {
+      const { error: updateError } = await supabase
+        .from('menu_items')
+        .update(payload)
+        .eq('id', editingItemId);
 
-    if (result.error) {
-      setPageMessage(result.error);
-      return;
+      if (updateError) {
+        setError(updateError.message);
+        setIsSaving(false);
+        return;
+      }
+
+      setSuccessMessage('Блюдо обновлено');
+    } else {
+      const { data: insertedItem, error: insertError } = await supabase
+        .from('menu_items')
+        .insert({
+          ...payload,
+          sort_order: nextSortOrder ?? 0,
+          created_at: new Date().toISOString(),
+        })
+        .select('*')
+        .single();
+
+      if (insertError) {
+        setError(insertError.message);
+        setIsSaving(false);
+        return;
+      }
+
+      const createdItem = insertedItem as MenuItem;
+      setEditingItemId(createdItem.id);
+      updateForm('sort_order', String(createdItem.sort_order ?? 0));
+      setSuccessMessage('Блюдо создано');
     }
 
-    setPageMessage('Блюдо создано');
-    await reload();
+    await loadData();
+    setIsSaving(false);
   }
 
-  async function handleUpdate(values: FormValues) {
-    if (!editingItem) {
+  async function handleDelete(itemId: string) {
+    const confirmed = window.confirm('Удалить это блюдо?');
+    if (!confirmed) return;
+
+    setError(null);
+    setSuccessMessage(null);
+
+    const { error: deleteError } = await supabase
+      .from('menu_items')
+      .delete()
+      .eq('id', itemId);
+
+    if (deleteError) {
+      setError(deleteError.message);
       return;
     }
 
-    setPageMessage(null);
-    setRowLoadingId(editingItem.id);
-
-    const result = await menuItemsApi.updateMenuItem(editingItem.id, {
-      category_id: values.category_id,
-      title: values.title,
-      description: values.description,
-      price: values.price,
-      image_url: editingItem.image_url,
-      is_available: values.is_available,
-      is_active: values.is_active,
-      sort_order: editingItem.sort_order,
-    });
-
-    setRowLoadingId(null);
-
-    if (result.error) {
-      setPageMessage(result.error);
-      return;
+    if (editingItemId === itemId) {
+      resetForm();
     }
 
-    setEditingId(null);
-    setPageMessage('Блюдо обновлено');
-    await reload();
+    setSuccessMessage('Блюдо удалено');
+    await loadData();
   }
 
-  async function handleDelete(item: MenuItem) {
-    const confirmed = window.confirm(`Удалить блюдо "${item.title}"?`);
-
-    if (!confirmed) {
-      return;
-    }
-
-    setPageMessage(null);
-    setRowLoadingId(item.id);
-
-    const result = await menuItemsApi.deleteMenuItem(item.id);
-
-    setRowLoadingId(null);
-
-    if (result.error) {
-      setPageMessage(result.error);
-      return;
-    }
-
-    setPageMessage('Блюдо удалено');
-    await reload();
-  }
-
-  async function handleToggleActive(item: MenuItem) {
-    setPageMessage(null);
-    setRowLoadingId(item.id);
-
-    const nextActiveValue = !item.is_active;
-
-    const result = await menuItemsApi.setMenuItemActive(item.id, nextActiveValue);
-
-    setRowLoadingId(null);
-
-    if (result.error) {
-      setPageMessage(result.error);
-      return;
-    }
-
-    setPageMessage(nextActiveValue ? 'Блюдо включено' : 'Блюдо выключено');
-    await reload();
-  }
-
-  async function handleToggleAvailability(item: MenuItem) {
-    setPageMessage(null);
-    setRowLoadingId(item.id);
-
-    const nextAvailability = !item.is_available;
-
-    const result = await menuItemsApi.setMenuItemAvailability(item.id, nextAvailability);
-
-    setRowLoadingId(null);
-
-    if (result.error) {
-      setPageMessage(result.error);
-      return;
-    }
-
-    setPageMessage(nextAvailability ? 'Блюдо отмечено как доступное' : 'Блюдо отмечено как недоступное');
-    await reload();
-  }
-
-  async function handleMove(item: MenuItem, direction: 'up' | 'down') {
-    const currentIndex = menuItems.findIndex((menuItem) => menuItem.id === item.id);
-
-    if (currentIndex === -1) {
-      return;
-    }
+  async function moveItem(itemId: string, direction: 'up' | 'down') {
+    const currentIndex = itemsWithMeta.findIndex((item) => item.id === itemId);
+    if (currentIndex === -1) return;
 
     const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+    if (targetIndex < 0 || targetIndex >= itemsWithMeta.length) return;
 
-    if (targetIndex < 0 || targetIndex >= menuItems.length) {
+    const current = itemsWithMeta[currentIndex];
+    const target = itemsWithMeta[targetIndex];
+
+    const { error: firstError } = await supabase
+      .from('menu_items')
+      .update({
+        sort_order: target.sort_order,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', current.id);
+
+    if (firstError) {
+      setError(firstError.message);
       return;
     }
 
-    const targetItem = menuItems[targetIndex];
+    const { error: secondError } = await supabase
+      .from('menu_items')
+      .update({
+        sort_order: current.sort_order,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', target.id);
 
-    setPageMessage(null);
-    setRowLoadingId(item.id);
-
-    const firstUpdate = await menuItemsApi.updateMenuItem(item.id, {
-      category_id: item.category_id,
-      title: item.title,
-      description: item.description,
-      price: item.price,
-      image_url: item.image_url,
-      is_available: item.is_available,
-      is_active: item.is_active,
-      sort_order: targetItem.sort_order,
-    });
-
-    if (firstUpdate.error) {
-      setRowLoadingId(null);
-      setPageMessage(firstUpdate.error);
+    if (secondError) {
+      setError(secondError.message);
       return;
     }
 
-    const secondUpdate = await menuItemsApi.updateMenuItem(targetItem.id, {
-      category_id: targetItem.category_id,
-      title: targetItem.title,
-      description: targetItem.description,
-      price: targetItem.price,
-      image_url: targetItem.image_url,
-      is_available: targetItem.is_available,
-      is_active: targetItem.is_active,
-      sort_order: item.sort_order,
-    });
-
-    setRowLoadingId(null);
-
-    if (secondUpdate.error) {
-      setPageMessage(secondUpdate.error);
-      return;
+    if (editingItemId === current.id) {
+      updateForm('sort_order', String(target.sort_order));
     }
 
-    await reload();
+    if (editingItemId === target.id) {
+      updateForm('sort_order', String(current.sort_order));
+    }
+
+    await loadData();
   }
 
-  async function handleUploadItemImage(item: MenuItem, file: File) {
-    setPageMessage(null);
-    setUploadingImageId(item.id);
-
-    const path = createMenuItemImagePath(item.id, file);
-
-    const uploadResult = await uploadFileToBucket({
-      bucket: STORAGE_BUCKETS.menuItems,
-      path,
-      file,
-    });
-
-    if (uploadResult.error) {
-      setUploadingImageId(null);
-      setPageMessage(uploadResult.error);
-      return;
-    }
-
-    const imageUrl = getPublicFileUrl(STORAGE_BUCKETS.menuItems, path);
-
-    const updateResult = await menuItemsApi.updateMenuItem(item.id, {
-      category_id: item.category_id,
-      title: item.title,
-      description: item.description,
-      price: item.price,
-      image_url: imageUrl,
-      is_available: item.is_available,
-      is_active: item.is_active,
-      sort_order: item.sort_order,
-    });
-
-    setUploadingImageId(null);
-
-    if (updateResult.error) {
-      setPageMessage(updateResult.error);
-      return;
-    }
-
-    setPageMessage('Изображение блюда обновлено');
-    await reload();
+  if (isLoading) {
+    return <div className={styles.state}>Загрузка блюд...</div>;
   }
-
-  const pageError = menuItemsError ?? categoriesError ?? null;
-  const pageLoading = menuItemsLoading || categoriesLoading;
 
   return (
     <div className={styles.page}>
-      <div className={styles.container}>
-        <header className={styles.header}>
-          <div className={styles.headerInfo}>
-            <h1 className={styles.pageTitle}>Блюда</h1>
-            <p className={styles.pageSubtitle}>Управление позициями меню</p>
-          </div>
+      <div className={styles.headerLinks}>
+        <Link to={routePaths.adminDashboard}>Назад в dashboard</Link>
+        <Link to={routePaths.publicMenu}>Открыть меню</Link>
+      </div>
+      <div className={styles.layout}>
+        <aside className={styles.sidebar}>
+          <div className={styles.sidebarInner}>
+            <div className={styles.card}>
+              <div className={styles.cardHeader}>
+                <div>
+                  <h1 className={styles.title}>
+                    {editingItemId ? 'Редактирование блюда' : 'Новое блюдо'}
+                  </h1>
+                  <div className={styles.subtitle}>
+                    Создание, бейджи, доступность, категории, картинка и порядок
+                  </div>
+                </div>
 
-          <div className={styles.headerLinks}>
-            <Link to={routePaths.adminDashboard}>Назад в dashboard</Link>
-            <Link to={routePaths.publicMenu}>Открыть меню</Link>
-          </div>
-        </header>
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className={styles.secondaryButton}
+                >
+                  Сбросить
+                </button>
+              </div>
 
-        {pageMessage ? <div className={styles.messageBox}>{pageMessage}</div> : null}
+              <form onSubmit={handleSubmit} className={styles.form}>
+                <label className={styles.field}>
+                  <span className={styles.label}>Категория</span>
+                  <select
+                    value={form.category_id}
+                    onChange={(event) => updateForm('category_id', event.target.value)}
+                    className={styles.input}
+                  >
+                    <option value="">Выбери категорию</option>
 
-        <section className={styles.cardSection}>
-          <h2 className={styles.sectionTitle}>Создать блюдо</h2>
+                    {categoriesGroupedBySection.map((group) => (
+                      <optgroup key={group.section.id} label={group.section.title}>
+                        {group.categories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {group.section.title} / {category.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
 
-          {categories.length === 0 ? (
-            <div className={styles.emptyBox}>
-              Сначала создай хотя бы одну категорию
-            </div>
-          ) : (
-            <MenuItemForm
-              categories={categories}
-              submitText="Создать блюдо"
-              isLoading={createLoading}
-              onSubmit={handleCreate}
-            />
-          )}
-        </section>
+                <label className={styles.field}>
+                  <span className={styles.label}>Название</span>
+                  <input
+                    value={form.title}
+                    onChange={(event) => updateForm('title', event.target.value)}
+                    placeholder="Например, Классик бургер"
+                    className={styles.input}
+                  />
+                </label>
 
-        {editingItem ? (
-          <section className={styles.cardSection}>
-            <h2 className={styles.sectionTitle}>Редактировать блюдо</h2>
+                <label className={styles.field}>
+                  <span className={styles.label}>Описание</span>
+                  <textarea
+                    value={form.description}
+                    onChange={(event) => updateForm('description', event.target.value)}
+                    placeholder="Описание блюда"
+                    rows={4}
+                    className={styles.textarea}
+                  />
+                </label>
 
-            <MenuItemForm
-              key={editingItem.id}
-              categories={categories}
-              initialValues={{
-                category_id: editingItem.category_id,
-                title: editingItem.title,
-                description: editingItem.description,
-                price: editingItem.price,
-                is_available: editingItem.is_available,
-                is_active: editingItem.is_active,
-              }}
-              submitText="Сохранить изменения"
-              isLoading={rowLoadingId === editingItem.id}
-              onSubmit={handleUpdate}
-              onCancel={() => setEditingId(null)}
-            />
-          </section>
-        ) : null}
+                <label className={styles.field}>
+                  <span className={styles.label}>Цена</span>
+                  <input
+                    type="number"
+                    value={form.price}
+                    onChange={(event) => updateForm('price', event.target.value)}
+                    placeholder="0"
+                    className={styles.input}
+                  />
+                </label>
 
-        <section className={styles.cardSection}>
-          <h2 className={styles.sectionTitle}>Список блюд</h2>
+                <label className={styles.field}>
+                  <span className={styles.label}>Старая цена</span>
+                  <input
+                    type="number"
+                    value={form.old_price}
+                    onChange={(event) => updateForm('old_price', event.target.value)}
+                    placeholder="Необязательно"
+                    className={styles.input}
+                  />
+                </label>
 
-          {pageLoading ? <div>Загрузка блюд...</div> : null}
-          {pageError ? <div className={styles.errorText}>Ошибка: {pageError}</div> : null}
+                <label className={styles.field}>
+                  <span className={styles.label}>Бейдж</span>
+                  <select
+                    value={form.badge_text}
+                    onChange={(event) => updateForm('badge_text', event.target.value)}
+                    className={styles.input}
+                  >
+                    {badgeOptions.map((option) => (
+                      <option key={option.value || 'empty'} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-          {!pageLoading && !pageError && menuItems.length === 0 ? (
-            <div className={styles.emptyBox}>Блюд пока нет</div>
-          ) : null}
+                <label className={styles.field}>
+                  <span className={styles.label}>Порядок</span>
+                  <div className={styles.sortControl}>
+                    <input
+                      type="number"
+                      value={form.sort_order}
+                      onChange={(event) => updateForm('sort_order', event.target.value)}
+                      placeholder="0"
+                      className={styles.input}
+                    />
 
-          {!pageLoading && !pageError && menuItems.length > 0 ? (
-            <div className={styles.rows}>
-              {menuItems.map((item, index) => {
-                const isRowLoading = rowLoadingId === item.id;
-                const isUploadingImage = uploadingImageId === item.id;
-
-                return (
-                  <div key={item.id} className={styles.rowCard}>
-                    <div className={styles.rowTop}>
-                      <div className={styles.rowInfo}>
-                        <strong className={styles.rowTitle}>{item.title}</strong>
-
-                        <div className={styles.metaText}>
-                          Категория: {getCategoryTitle(item.category_id)}
-                        </div>
-
-                        <div className={styles.metaText}>
-                          Цена: {formatPrice(item.price)}
-                        </div>
-
-                        <div className={styles.metaText}>
-                          sort_order: {item.sort_order}
-                        </div>
-
-                        <div className={styles.description}>
-                          {item.description || 'Без описания'}
-                        </div>
-
-                        {item.image_url ? (
-                          <img className={styles.itemImagePreview} src={item.image_url} alt={item.title} />
-                        ) : (
-                          <div className={styles.imagePlaceholder}>Фото не загружено</div>
-                        )}
-
-                        <label className={styles.uploadButton}>
-                          {isUploadingImage ? 'Загрузка...' : 'Загрузить фото'}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            hidden
-                            onChange={async (event) => {
-                              const file = event.target.files?.[0];
-
-                              if (!file) {
-                                return;
-                              }
-
-                              await handleUploadItemImage(item, file);
-                              event.target.value = '';
-                            }}
-                          />
-                        </label>
-
-                        <div className={styles.badges}>
-                          <div
-                            className={`${styles.badge} ${
-                              item.is_active ? styles.badgeActive : styles.badgeInactive
-                            }`}
-                          >
-                            {item.is_active ? 'Активно' : 'Выключено'}
-                          </div>
-
-                          <div
-                            className={`${styles.badge} ${
-                              item.is_available ? styles.badgeAvailable : styles.badgeUnavailable
-                            }`}
-                          >
-                            {item.is_available ? 'В наличии' : 'Нет в наличии'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className={styles.rowActions}>
+                    {editingItemId ? (
+                      <div className={styles.orderButtons}>
                         <button
                           type="button"
-                          disabled={index === 0 || isRowLoading}
-                          onClick={() => handleMove(item, 'up')}
-                          className={styles.neutralButton}
+                          onClick={() => void moveItem(editingItemId, 'up')}
+                          className={styles.orderButton}
+                          title="Поднять выше"
                         >
                           ↑
                         </button>
 
                         <button
                           type="button"
-                          disabled={index === menuItems.length - 1 || isRowLoading}
-                          onClick={() => handleMove(item, 'down')}
-                          className={styles.neutralButton}
+                          onClick={() => void moveItem(editingItemId, 'down')}
+                          className={styles.orderButton}
+                          title="Опустить ниже"
                         >
                           ↓
                         </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </label>
 
-                        <button
-                          type="button"
-                          disabled={isRowLoading}
-                          onClick={() => setEditingId(item.id)}
-                          className={styles.editButton}
-                        >
-                          Редактировать
-                        </button>
+                <div className={styles.field}>
+                  <span className={styles.label}>Картинка</span>
 
-                        <button
-                          type="button"
-                          disabled={isRowLoading}
-                          onClick={() => handleToggleAvailability(item)}
-                          className={styles.availabilityButton}
-                        >
-                          {item.is_available ? 'Сделать недоступным' : 'Сделать доступным'}
-                        </button>
+                  <div className={styles.imageUploadBox}>
+                    <label className={styles.uploadButton}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        className={styles.hiddenFileInput}
+                      />
+                      {isUploadingImage ? 'Загрузка...' : 'Загрузить файл'}
+                    </label>
 
-                        <button
-                          type="button"
-                          disabled={isRowLoading}
-                          onClick={() => handleToggleActive(item)}
-                          className={styles.toggleButton}
-                        >
-                          {item.is_active ? 'Выключить' : 'Включить'}
-                        </button>
+                    {form.image_url ? (
+                      <button
+                        type="button"
+                        onClick={removeImage}
+                        className={styles.removeImageButton}
+                      >
+                        Убрать картинку
+                      </button>
+                    ) : null}
+                  </div>
 
-                        <button
-                          type="button"
-                          disabled={isRowLoading}
-                          onClick={() => handleDelete(item)}
-                          className={styles.deleteButton}
-                        >
-                          Удалить
-                        </button>
+                  {form.image_url ? (
+                    <div className={styles.previewWrap}>
+                      <img
+                        src={form.image_url}
+                        alt={form.title || 'preview'}
+                        className={styles.previewImage}
+                      />
+                    </div>
+                  ) : (
+                    <div className={styles.emptyPreview}>Картинка пока не загружена</div>
+                  )}
+                </div>
+
+                <div className={styles.checkboxRow}>
+                  <label className={styles.checkbox}>
+                    <input
+                      type="checkbox"
+                      checked={form.is_available}
+                      onChange={(event) => updateForm('is_available', event.target.checked)}
+                    />
+                    Доступно
+                  </label>
+
+                  <label className={styles.checkbox}>
+                    <input
+                      type="checkbox"
+                      checked={form.is_active}
+                      onChange={(event) => updateForm('is_active', event.target.checked)}
+                    />
+                    Активно
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className={styles.primaryButton}
+                >
+                  {isSaving
+                    ? 'Сохранение...'
+                    : editingItemId
+                      ? 'Сохранить изменения'
+                      : 'Создать блюдо'}
+                </button>
+
+                {error ? <div className={styles.error}>{error}</div> : null}
+                {successMessage ? <div className={styles.success}>{successMessage}</div> : null}
+              </form>
+            </div>
+
+            <div className={styles.card}>
+              <MenuItemVolumesEditor menuItemId={editingItemId} />
+            </div>
+          </div>
+        </aside>
+
+        <section className={styles.content}>
+          <div className={styles.contentTop}>
+            <div>
+              <h2 className={styles.contentTitle}>Список блюд</h2>
+              <div className={styles.contentSubtitle}>
+                Выбери блюдо для редактирования или найди по названию
+              </div>
+            </div>
+
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Поиск по блюдам, категории, разделу..."
+              className={styles.searchInput}
+            />
+          </div>
+
+          <div className={styles.itemsGrid}>
+            {itemsWithMeta.map((item) => (
+              <div key={item.id} className={styles.itemCard}>
+                <div className={styles.itemCardTop}>
+                  <div className={styles.itemMain}>
+                    <div className={styles.itemThumbWrap}>
+                      {item.image_url ? (
+                        <img
+                          src={item.image_url}
+                          alt={item.title}
+                          className={styles.itemThumb}
+                        />
+                      ) : (
+                        <div className={styles.itemThumbEmpty} />
+                      )}
+                    </div>
+
+                    <div className={styles.itemInfo}>
+                      <div className={styles.itemTitle}>{item.title}</div>
+                      <div className={styles.itemMeta}>
+                        {item.sectionTitle} / {item.categoryTitle}
+                      </div>
+                      <div className={styles.itemPrice}>
+                        {new Intl.NumberFormat('ru-RU').format(item.price)} ₸
+                      </div>
+
+                      <div className={styles.tags}>
+                        {item.badge_text ? (
+                          <span className={styles.tagDark}>{item.badge_text}</span>
+                        ) : null}
+
+                        {!item.is_available ? (
+                          <span className={styles.tagDanger}>Недоступно</span>
+                        ) : null}
+
+                        {!item.is_active ? (
+                          <span className={styles.tagMuted}>Неактивно</span>
+                        ) : null}
+
+                        <span className={styles.tagMuted}>Порядок: {item.sort_order}</span>
                       </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          ) : null}
+
+                  <div className={styles.itemActions}>
+                    <div className={styles.orderButtons}>
+                      <button
+                        type="button"
+                        onClick={() => void moveItem(item.id, 'up')}
+                        className={styles.orderButton}
+                        title="Поднять выше"
+                      >
+                        ↑
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void moveItem(item.id, 'down')}
+                        className={styles.orderButton}
+                        title="Опустить ниже"
+                      >
+                        ↓
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => startEdit(item)}
+                      className={styles.secondaryButton}
+                    >
+                      Редактировать
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(item.id)}
+                      className={styles.deleteButton}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {itemsWithMeta.length === 0 ? (
+              <div className={styles.emptyList}>Блюд по текущему фильтру нет</div>
+            ) : null}
+          </div>
         </section>
       </div>
     </div>

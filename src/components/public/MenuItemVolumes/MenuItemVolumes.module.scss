@@ -1,0 +1,34 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.option,
+.optionActive {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid #293040;
+  background: #151922;
+  color: #ffffff;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.optionActive {
+  background: #ffffff;
+  color: #0f1115;
+  border-color: #ffffff;
+  font-weight: 700;
+}
+
+.price {
+  font-size: 20px;
+  font-weight: 800;
+}
