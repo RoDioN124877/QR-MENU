@@ -5,17 +5,16 @@ import type { MenuItemVolume } from '../types/menuItemVolume';
 type RestaurantSettings = {
   id: string;
   name: string;
-  logo_url: string | null;
-  cover_url: string | null;
+  description: string | null;
   address: string | null;
   phone: string | null;
-  working_hours: string | null;
+  whatsapp: string | null;
+  instagram: string | null;
+  work_hours: string | null;
+  logo_url: string | null;
+  cover_url: string | null;
+  currency: string;
   is_published: boolean;
-  map_url: string | null;
-  instagram_url: string | null;
-  whatsapp_url: string | null;
-  telegram_url: string | null;
-  website_url: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -23,21 +22,22 @@ type RestaurantSettings = {
 type MenuSection = {
   id: string;
   title: string;
+  subtitle: string | null;
   image_url: string | null;
   sort_order: number;
   is_active: boolean;
   created_at: string;
-  updated_at: string;
 };
 
 type Category = {
   id: string;
   section_id: string;
   title: string;
+  description: string | null;
+  image_url: string | null;
   sort_order: number;
   is_active: boolean;
   created_at: string;
-  updated_at: string;
 };
 
 export type PublicMenuItem = {
@@ -47,13 +47,13 @@ export type PublicMenuItem = {
   description: string | null;
   price: number;
   old_price: number | null;
-  badge_text: string | null;
+  badge: string | null;
   image_url: string | null;
+  weight_value: string | null;
   is_available: boolean;
   is_active: boolean;
   sort_order: number;
   created_at: string;
-  updated_at: string;
   volumes: MenuItemVolume[];
 };
 
@@ -107,7 +107,7 @@ export function usePublicMenuData() {
         categoriesResult,
         menuItemsResult,
         promotionsResult,
-        volumesResult,
+        sizesResult,
       ] = await Promise.all([
         supabase
           .from('restaurant_settings')
@@ -136,7 +136,7 @@ export function usePublicMenuData() {
           .order('sort_order', { ascending: true }),
 
         supabase
-          .from('menu_item_volumes')
+          .from('menu_item_sizes')
           .select('*')
           .eq('is_active', true)
           .order('sort_order', { ascending: true }),
@@ -150,7 +150,7 @@ export function usePublicMenuData() {
         categoriesResult.error ??
         menuItemsResult.error ??
         promotionsResult.error ??
-        volumesResult.error;
+        sizesResult.error;
 
       if (firstError) {
         setState({
@@ -167,7 +167,7 @@ export function usePublicMenuData() {
 
       const volumesByItemId = new Map<string, MenuItemVolume[]>();
 
-      ((volumesResult.data ?? []) as MenuItemVolume[]).forEach((volume) => {
+      ((sizesResult.data ?? []) as MenuItemVolume[]).forEach((volume) => {
         const existing = volumesByItemId.get(volume.menu_item_id) ?? [];
         existing.push(volume);
         volumesByItemId.set(volume.menu_item_id, existing);

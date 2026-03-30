@@ -29,6 +29,7 @@ export const categoriesApi = {
   },
 
   async createCategory(payload: {
+    section_id: string;
     title: string;
     sort_order: number;
     is_active: boolean;
@@ -36,6 +37,7 @@ export const categoriesApi = {
     const { data, error } = await supabase
       .from('categories')
       .insert({
+        section_id: payload.section_id,
         title: payload.title,
         sort_order: payload.sort_order,
         is_active: payload.is_active,
@@ -52,6 +54,7 @@ export const categoriesApi = {
   async updateCategory(
     id: string,
     payload: {
+      section_id: string;
       title: string;
       sort_order: number;
       is_active: boolean;
@@ -60,6 +63,7 @@ export const categoriesApi = {
     const { data, error } = await supabase
       .from('categories')
       .update({
+        section_id: payload.section_id,
         title: payload.title,
         sort_order: payload.sort_order,
         is_active: payload.is_active,

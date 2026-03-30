@@ -55,7 +55,7 @@ export const getPublicHomeData = async (): Promise<PublicHomeData> => {
               description,
               price,
               old_price,
-              badge_text,
+              badge,
               image_url,
               is_available,
               is_active,

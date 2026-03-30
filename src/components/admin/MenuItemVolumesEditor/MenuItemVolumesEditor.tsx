@@ -10,6 +10,7 @@ export function MenuItemVolumesEditor({ menuItemId }: Props) {
   const {
     volumes,
     isLoading,
+    error,
     createVolume,
     updateVolume,
     removeVolume,
@@ -33,27 +34,25 @@ export function MenuItemVolumesEditor({ menuItemId }: Props) {
       </div>
 
       {isLoading ? <div>Загрузка...</div> : null}
+      {error ? <div className={styles.empty}>{error}</div> : null}
 
       <div className={styles.list}>
         {volumes.map((volume) => (
           <div key={volume.id} className={styles.row}>
             <input
-              value={volume.label}
+              value={volume.title}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                void updateVolume(volume.id, { label: event.target.value })
+                void updateVolume(volume.id, { title: event.target.value })
               }
-              placeholder="Например 250 мл"
+              placeholder="Например Маленький"
             />
 
             <input
-              type="number"
-              value={volume.volume_ml ?? ''}
+              value={volume.volume_value}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                void updateVolume(volume.id, {
-                  volume_ml: event.target.value ? Number(event.target.value) : null,
-                })
+                void updateVolume(volume.id, { volume_value: event.target.value })
               }
-              placeholder="мл"
+              placeholder="Например 250 мл"
             />
 
             <input
@@ -63,6 +62,17 @@ export function MenuItemVolumesEditor({ menuItemId }: Props) {
                 void updateVolume(volume.id, { price: Number(event.target.value) })
               }
               placeholder="Цена"
+            />
+
+            <input
+              type="number"
+              value={volume.old_price ?? ''}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                void updateVolume(volume.id, {
+                  old_price: event.target.value ? Number(event.target.value) : null,
+                })
+              }
+              placeholder="Старая цена"
             />
 
             <input

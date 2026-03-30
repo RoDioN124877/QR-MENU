@@ -31,9 +31,12 @@ export const menuItemsApi = {
   async createMenuItem(payload: {
     category_id: string;
     title: string;
-    description: string;
+    description: string | null;
     price: number;
+    old_price: number | null;
+    badge: string | null;
     image_url: string | null;
+    weight_value: string | null;
     is_available: boolean;
     is_active: boolean;
     sort_order: number;
@@ -41,14 +44,19 @@ export const menuItemsApi = {
     const { data, error } = await supabase
       .from('menu_items')
       .insert({
+        id: crypto.randomUUID(),
         category_id: payload.category_id,
         title: payload.title,
         description: payload.description,
         price: payload.price,
+        old_price: payload.old_price,
+        badge: payload.badge,
         image_url: payload.image_url,
+        weight_value: payload.weight_value,
         is_available: payload.is_available,
         is_active: payload.is_active,
         sort_order: payload.sort_order,
+        created_at: new Date().toISOString(),
       })
       .select('*')
       .single<MenuItem>();
@@ -64,9 +72,12 @@ export const menuItemsApi = {
     payload: {
       category_id: string;
       title: string;
-      description: string;
+      description: string | null;
       price: number;
+      old_price: number | null;
+      badge: string | null;
       image_url: string | null;
+      weight_value: string | null;
       is_available: boolean;
       is_active: boolean;
       sort_order: number;
@@ -79,7 +90,10 @@ export const menuItemsApi = {
         title: payload.title,
         description: payload.description,
         price: payload.price,
+        old_price: payload.old_price,
+        badge: payload.badge,
         image_url: payload.image_url,
+        weight_value: payload.weight_value,
         is_available: payload.is_available,
         is_active: payload.is_active,
         sort_order: payload.sort_order,

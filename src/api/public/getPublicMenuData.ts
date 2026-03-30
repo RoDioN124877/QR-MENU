@@ -36,19 +36,20 @@ export const getPublicMenuData = async (): Promise<PublicMenuData> => {
         .select(`
           id,
           title,
+          subtitle,
           image_url,
           sort_order,
           is_active,
           created_at,
-          updated_at,
           categories (
             id,
             section_id,
             title,
+            description,
+            image_url,
             sort_order,
             is_active,
             created_at,
-            updated_at,
             menu_items (
               id,
               category_id,
@@ -56,23 +57,23 @@ export const getPublicMenuData = async (): Promise<PublicMenuData> => {
               description,
               price,
               old_price,
-              badge_text,
+              badge,
               image_url,
+              weight_value,
               is_available,
               is_active,
               sort_order,
               created_at,
-              updated_at,
-              menu_item_volumes (
+              menu_item_sizes (
                 id,
                 menu_item_id,
-                label,
-                volume_ml,
+                title,
+                volume_value,
                 price,
+                old_price,
                 sort_order,
                 is_active,
-                created_at,
-                updated_at
+                created_at
               )
             )
           )

@@ -8,13 +8,12 @@ type PublicMenuItem = {
   description: string | null;
   price: number;
   old_price: number | null;
-  badge_text: string | null;
+  badge: string | null;
   image_url: string | null;
   is_available: boolean;
   is_active: boolean;
   sort_order: number;
   created_at: string;
-  updated_at: string;
   volumes?: MenuItemVolume[];
 };
 
@@ -24,6 +23,17 @@ type Props = {
 
 const formatPrice = (value: number) =>
   `${new Intl.NumberFormat('ru-RU').format(value)} ₸`;
+
+const getVolumeText = (volume: MenuItemVolume) => {
+  const title = volume.title?.trim() ?? '';
+  const volumeValue = volume.volume_value?.trim() ?? '';
+
+  if (title && volumeValue) {
+    return `${title} · ${volumeValue}`;
+  }
+
+  return title || volumeValue || 'Объём';
+};
 
 export function PublicMenuItemRow({ item }: Props) {
   const activeVolumes = (item.volumes ?? [])
@@ -51,8 +61,8 @@ export function PublicMenuItemRow({ item }: Props) {
             ) : null}
           </div>
 
-          {item.badge_text ? (
-            <div className={styles.badge}>{item.badge_text}</div>
+          {item.badge ? (
+            <div className={styles.badge}>{item.badge}</div>
           ) : null}
         </div>
 
@@ -64,9 +74,9 @@ export function PublicMenuItemRow({ item }: Props) {
           <div className={styles.volumesList}>
             {activeVolumes.map((volume) => (
               <div key={volume.id} className={styles.volumeRow}>
-                <span className={styles.volumePrice}>{formatPrice(volume.price)}</span>
+                <span className={styles.volumeLabel}>{getVolumeText(volume)}</span>
                 <span className={styles.volumeDots} />
-                <span className={styles.volumeLabel}>{volume.label}</span>
+                <span className={styles.volumePrice}>{formatPrice(volume.price)}</span>
               </div>
             ))}
           </div>

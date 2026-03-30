@@ -9,9 +9,23 @@ type Props = {
 const formatPrice = (value: number) =>
   `${new Intl.NumberFormat('ru-RU').format(value)} ₸`;
 
+const getVolumeText = (volume: MenuItemVolume) => {
+  const title = volume.title?.trim() ?? '';
+  const volumeValue = volume.volume_value?.trim() ?? '';
+
+  if (title && volumeValue) {
+    return `${title} · ${volumeValue}`;
+  }
+
+  return title || volumeValue || 'Объём';
+};
+
 export default function MenuItemVolumes({ volumes }: Props) {
   const sortedVolumes = useMemo(
-    () => [...volumes].sort((a, b) => a.sort_order - b.sort_order),
+    () =>
+      [...volumes]
+        .filter((volume) => volume.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order),
     [volumes],
   );
 
@@ -36,16 +50,12 @@ export default function MenuItemVolumes({ volumes }: Props) {
             className={volume.id === activeVolume.id ? styles.optionActive : styles.option}
             onClick={() => setActiveId(volume.id)}
           >
-            {volume.label}
+            {getVolumeText(volume)}
           </button>
         ))}
       </div>
 
-      <div className={styles.price}>{formatPrice(volumePrice(activeVolume.price))}</div>
+      <div className={styles.price}>{formatPrice(Math.round(activeVolume.price))}</div>
     </div>
   );
-}
-
-function volumePrice(value: number): number {
-  return Math.round(value);
 }

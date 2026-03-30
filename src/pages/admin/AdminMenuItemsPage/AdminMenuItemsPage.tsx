@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../../../api/supabase';
 import { MenuItemVolumesEditor } from '../../../components/admin/MenuItemVolumesEditor/MenuItemVolumesEditor';
-import styles from './AdminMenuItemsPage.module.scss';
-import { Link } from 'react-router-dom';
 import { routePaths } from '../../../app/router/routePaths';
+import styles from './AdminMenuItemsPage.module.scss';
 
 type MenuSection = {
   id: string;
   title: string;
+  subtitle: string | null;
+  image_url: string | null;
   sort_order: number;
   is_active: boolean;
+  created_at: string;
 };
 
 type Category = {
   id: string;
   section_id: string;
   title: string;
+  description: string | null;
+  image_url: string | null;
   sort_order: number;
   is_active: boolean;
+  created_at: string;
 };
 
 type MenuItem = {
@@ -26,15 +32,24 @@ type MenuItem = {
   category_id: string;
   title: string;
   description: string | null;
+  image_url: string | null;
+  badge: string | null;
   price: number;
   old_price: number | null;
-  badge_text: string | null;
-  image_url: string | null;
+  weight_value: string | null;
+  calories: number | null;
+  proteins: number | null;
+  fats: number | null;
+  carbs: number | null;
+  cooking_time_minutes: number | null;
+  spicy_level: number;
+  is_hit: boolean;
+  is_new: boolean;
+  is_vegetarian: boolean;
   is_available: boolean;
   is_active: boolean;
   sort_order: number;
   created_at: string;
-  updated_at: string;
 };
 
 type MenuItemWithMeta = MenuItem & {
@@ -48,7 +63,8 @@ type MenuItemFormState = {
   description: string;
   price: string;
   old_price: string;
-  badge_text: string;
+  badge: string;
+  weight_value: string;
   image_url: string;
   is_available: boolean;
   is_active: boolean;
@@ -61,7 +77,8 @@ const emptyForm: MenuItemFormState = {
   description: '',
   price: '',
   old_price: '',
-  badge_text: '',
+  badge: '',
+  weight_value: '',
   image_url: '',
   is_available: true,
   is_active: true,
@@ -83,6 +100,26 @@ function slugifyFileName(value: string) {
     .replace(/[^a-z0-9\-_.а-яё]/gi, '')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function formatPrice(value: number) {
+  return `${new Intl.NumberFormat('ru-RU').format(value)} ₸`;
+}
+
+function mapItemToForm(item: MenuItem): MenuItemFormState {
+  return {
+    category_id: item.category_id,
+    title: item.title,
+    description: item.description ?? '',
+    price: String(item.price ?? ''),
+    old_price: item.old_price !== null ? String(item.old_price) : '',
+    badge: item.badge ?? '',
+    weight_value: item.weight_value ?? '',
+    image_url: item.image_url ?? '',
+    is_available: item.is_available,
+    is_active: item.is_active,
+    sort_order: String(item.sort_order ?? 0),
+  };
 }
 
 export default function AdminMenuItemsPage() {
@@ -111,8 +148,7 @@ export default function AdminMenuItemsPage() {
       supabase.from('menu_items').select('*').order('sort_order', { ascending: true }),
     ]);
 
-    const firstError =
-      sectionsResult.error ?? categoriesResult.error ?? itemsResult.error;
+    const firstError = sectionsResult.error ?? categoriesResult.error ?? itemsResult.error;
 
     if (firstError) {
       setError(firstError.message);
@@ -130,22 +166,21 @@ export default function AdminMenuItemsPage() {
     void loadData();
   }, [loadData]);
 
-  const activeSections = useMemo(
-    () =>
-      sections
-        .filter((section) => section.is_active)
-        .sort((a, b) => a.sort_order - b.sort_order),
+  const sortedSections = useMemo(
+    () => [...sections].sort((a, b) => a.sort_order - b.sort_order),
     [sections],
   );
 
   const categoriesGroupedBySection = useMemo(() => {
-    return activeSections.map((section) => ({
-      section,
-      categories: categories
-        .filter((category) => category.section_id === section.id && category.is_active)
-        .sort((a, b) => a.sort_order - b.sort_order),
-    }));
-  }, [activeSections, categories]);
+    return sortedSections
+      .map((section) => ({
+        section,
+        categories: categories
+          .filter((category) => category.section_id === section.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+      }))
+      .filter((group) => group.categories.length > 0);
+  }, [sortedSections, categories]);
 
   const itemsWithMeta = useMemo<MenuItemWithMeta[]>(() => {
     const prepared = items
@@ -173,7 +208,7 @@ export default function AdminMenuItemsPage() {
         (item.description ?? '').toLowerCase().includes(normalizedSearch) ||
         item.categoryTitle.toLowerCase().includes(normalizedSearch) ||
         item.sectionTitle.toLowerCase().includes(normalizedSearch) ||
-        (item.badge_text ?? '').toLowerCase().includes(normalizedSearch)
+        (item.badge ?? '').toLowerCase().includes(normalizedSearch)
       );
     });
   }, [items, categories, sections, search]);
@@ -189,19 +224,7 @@ export default function AdminMenuItemsPage() {
     setEditingItemId(item.id);
     setError(null);
     setSuccessMessage(null);
-
-    setForm({
-      category_id: item.category_id,
-      title: item.title,
-      description: item.description ?? '',
-      price: String(item.price ?? ''),
-      old_price: item.old_price !== null ? String(item.old_price) : '',
-      badge_text: item.badge_text ?? '',
-      image_url: item.image_url ?? '',
-      is_available: item.is_available,
-      is_active: item.is_active,
-      sort_order: String(item.sort_order ?? 0),
-    });
+    setForm(mapItemToForm(item));
 
     window.scrollTo({
       top: 0,
@@ -218,7 +241,10 @@ export default function AdminMenuItemsPage() {
 
   async function handleImageUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (!file) return;
+
+    if (!file) {
+      return;
+    }
 
     setError(null);
     setSuccessMessage(null);
@@ -229,12 +255,10 @@ export default function AdminMenuItemsPage() {
       slugifyFileName(form.title || file.name.replace(/\.[^/.]+$/, '')) || 'menu-item';
     const filePath = `items/${Date.now()}-${baseName}.${extension}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from('menu-items')
-      .upload(filePath, file, {
-        cacheControl: '3600',
-        upsert: false,
-      });
+    const { error: uploadError } = await supabase.storage.from('menu-items').upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+    });
 
     if (uploadError) {
       setError(uploadError.message);
@@ -268,43 +292,63 @@ export default function AdminMenuItemsPage() {
     }
 
     if (!form.title.trim()) {
-      setError('Введите название блюда');
+      setError('Введи название блюда');
       setIsSaving(false);
       return;
     }
 
     if (!form.price.trim()) {
-      setError('Введите цену');
+      setError('Введи цену');
+      setIsSaving(false);
+      return;
+    }
+
+    const parsedPrice = Number(form.price);
+    const parsedOldPrice = form.old_price.trim() ? Number(form.old_price) : null;
+    const parsedSortOrder = Number(form.sort_order || 0);
+
+    if (Number.isNaN(parsedPrice)) {
+      setError('Цена должна быть числом');
+      setIsSaving(false);
+      return;
+    }
+
+    if (parsedOldPrice !== null && Number.isNaN(parsedOldPrice)) {
+      setError('Старая цена должна быть числом');
+      setIsSaving(false);
+      return;
+    }
+
+    if (Number.isNaN(parsedSortOrder)) {
+      setError('Порядок должен быть числом');
       setIsSaving(false);
       return;
     }
 
     const nextSortOrder =
-      editingItemId
-        ? undefined
-        : items.length > 0
-          ? Math.max(...items.map((item) => item.sort_order)) + 1
-          : 1;
+      items.length > 0 ? Math.max(...items.map((item) => item.sort_order)) + 1 : 1;
 
     const payload = {
       category_id: form.category_id,
       title: form.title.trim(),
       description: form.description.trim() || null,
-      price: Number(form.price),
-      old_price: form.old_price.trim() ? Number(form.old_price) : null,
-      badge_text: form.badge_text.trim() || null,
+      price: parsedPrice,
+      old_price: parsedOldPrice,
+      badge: form.badge.trim() || null,
+      weight_value: form.weight_value.trim() || null,
       image_url: form.image_url.trim() || null,
       is_available: form.is_available,
       is_active: form.is_active,
-      sort_order: Number(form.sort_order || 0),
-      updated_at: new Date().toISOString(),
+      sort_order: editingItemId ? parsedSortOrder : nextSortOrder,
     };
 
     if (editingItemId) {
-      const { error: updateError } = await supabase
+      const { data: updatedItemData, error: updateError } = await supabase
         .from('menu_items')
         .update(payload)
-        .eq('id', editingItemId);
+        .eq('id', editingItemId)
+        .select('*')
+        .single();
 
       if (updateError) {
         setError(updateError.message);
@@ -312,13 +356,15 @@ export default function AdminMenuItemsPage() {
         return;
       }
 
+      const updatedItem = updatedItemData as MenuItem;
+      setForm(mapItemToForm(updatedItem));
       setSuccessMessage('Блюдо обновлено');
     } else {
-      const { data: insertedItem, error: insertError } = await supabase
+      const { data: insertedItemData, error: insertError } = await supabase
         .from('menu_items')
         .insert({
+          id: crypto.randomUUID(),
           ...payload,
-          sort_order: nextSortOrder ?? 0,
           created_at: new Date().toISOString(),
         })
         .select('*')
@@ -330,9 +376,9 @@ export default function AdminMenuItemsPage() {
         return;
       }
 
-      const createdItem = insertedItem as MenuItem;
+      const createdItem = insertedItemData as MenuItem;
       setEditingItemId(createdItem.id);
-      updateForm('sort_order', String(createdItem.sort_order ?? 0));
+      setForm(mapItemToForm(createdItem));
       setSuccessMessage('Блюдо создано');
     }
 
@@ -342,15 +388,15 @@ export default function AdminMenuItemsPage() {
 
   async function handleDelete(itemId: string) {
     const confirmed = window.confirm('Удалить это блюдо?');
-    if (!confirmed) return;
+
+    if (!confirmed) {
+      return;
+    }
 
     setError(null);
     setSuccessMessage(null);
 
-    const { error: deleteError } = await supabase
-      .from('menu_items')
-      .delete()
-      .eq('id', itemId);
+    const { error: deleteError } = await supabase.from('menu_items').delete().eq('id', itemId);
 
     if (deleteError) {
       setError(deleteError.message);
@@ -367,20 +413,23 @@ export default function AdminMenuItemsPage() {
 
   async function moveItem(itemId: string, direction: 'up' | 'down') {
     const currentIndex = itemsWithMeta.findIndex((item) => item.id === itemId);
-    if (currentIndex === -1) return;
+
+    if (currentIndex === -1) {
+      return;
+    }
 
     const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
-    if (targetIndex < 0 || targetIndex >= itemsWithMeta.length) return;
+
+    if (targetIndex < 0 || targetIndex >= itemsWithMeta.length) {
+      return;
+    }
 
     const current = itemsWithMeta[currentIndex];
     const target = itemsWithMeta[targetIndex];
 
     const { error: firstError } = await supabase
       .from('menu_items')
-      .update({
-        sort_order: target.sort_order,
-        updated_at: new Date().toISOString(),
-      })
+      .update({ sort_order: target.sort_order })
       .eq('id', current.id);
 
     if (firstError) {
@@ -390,10 +439,7 @@ export default function AdminMenuItemsPage() {
 
     const { error: secondError } = await supabase
       .from('menu_items')
-      .update({
-        sort_order: current.sort_order,
-        updated_at: new Date().toISOString(),
-      })
+      .update({ sort_order: current.sort_order })
       .eq('id', target.id);
 
     if (secondError) {
@@ -422,6 +468,7 @@ export default function AdminMenuItemsPage() {
         <Link to={routePaths.adminDashboard}>Назад в dashboard</Link>
         <Link to={routePaths.publicMenu}>Открыть меню</Link>
       </div>
+
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarInner}>
@@ -432,15 +479,11 @@ export default function AdminMenuItemsPage() {
                     {editingItemId ? 'Редактирование блюда' : 'Новое блюдо'}
                   </h1>
                   <div className={styles.subtitle}>
-                    Создание, бейджи, доступность, категории, картинка и порядок
+                    Категория, цена, бейдж, картинка, порядок и объёмы
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className={styles.secondaryButton}
-                >
+                <button type="button" onClick={resetForm} className={styles.secondaryButton}>
                   Сбросить
                 </button>
               </div>
@@ -513,8 +556,8 @@ export default function AdminMenuItemsPage() {
                 <label className={styles.field}>
                   <span className={styles.label}>Бейдж</span>
                   <select
-                    value={form.badge_text}
-                    onChange={(event) => updateForm('badge_text', event.target.value)}
+                    value={form.badge}
+                    onChange={(event) => updateForm('badge', event.target.value)}
                     className={styles.input}
                   >
                     {badgeOptions.map((option) => (
@@ -523,6 +566,16 @@ export default function AdminMenuItemsPage() {
                       </option>
                     ))}
                   </select>
+                </label>
+
+                <label className={styles.field}>
+                  <span className={styles.label}>Вес / объём основного блюда</span>
+                  <input
+                    value={form.weight_value}
+                    onChange={(event) => updateForm('weight_value', event.target.value)}
+                    placeholder="Например, 350 г"
+                    className={styles.input}
+                  />
                 </label>
 
                 <label className={styles.field}>
@@ -588,164 +641,171 @@ export default function AdminMenuItemsPage() {
                   {form.image_url ? (
                     <div className={styles.previewWrap}>
                       <img
+                        key={`${editingItemId ?? 'new'}-${form.image_url}`}
                         src={form.image_url}
-                        alt={form.title || 'preview'}
+                        alt={form.title || 'Превью'}
                         className={styles.previewImage}
                       />
                     </div>
                   ) : (
-                    <div className={styles.emptyPreview}>Картинка пока не загружена</div>
+                    <div className={styles.imagePlaceholder}>Картинка не выбрана</div>
                   )}
                 </div>
 
-                <div className={styles.checkboxRow}>
-                  <label className={styles.checkbox}>
-                    <input
-                      type="checkbox"
-                      checked={form.is_available}
-                      onChange={(event) => updateForm('is_available', event.target.checked)}
-                    />
-                    Доступно
-                  </label>
+                <div className={styles.field}>
+                  <span className={styles.label}>Статусы</span>
 
-                  <label className={styles.checkbox}>
-                    <input
-                      type="checkbox"
-                      checked={form.is_active}
-                      onChange={(event) => updateForm('is_active', event.target.checked)}
-                    />
-                    Активно
-                  </label>
+                  <div className={styles.checkboxRow}>
+                    <label className={styles.checkbox}>
+                      <input
+                        type="checkbox"
+                        checked={form.is_available}
+                        onChange={(event) => updateForm('is_available', event.target.checked)}
+                      />
+                      <span>Доступно</span>
+                    </label>
+
+                    <label className={styles.checkbox}>
+                      <input
+                        type="checkbox"
+                        checked={form.is_active}
+                        onChange={(event) => updateForm('is_active', event.target.checked)}
+                      />
+                      <span>Активно</span>
+                    </label>
+                  </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className={styles.primaryButton}
-                >
+                {error ? <div className={styles.errorBox}>{error}</div> : null}
+                {successMessage ? <div className={styles.successBox}>{successMessage}</div> : null}
+
+                <button type="submit" disabled={isSaving} className={styles.primaryButton}>
                   {isSaving
                     ? 'Сохранение...'
                     : editingItemId
                       ? 'Сохранить изменения'
                       : 'Создать блюдо'}
                 </button>
-
-                {error ? <div className={styles.error}>{error}</div> : null}
-                {successMessage ? <div className={styles.success}>{successMessage}</div> : null}
               </form>
-            </div>
 
-            <div className={styles.card}>
-              <MenuItemVolumesEditor menuItemId={editingItemId} />
+              {editingItemId ? (
+                <div className={styles.volumesBlock}>
+                  <MenuItemVolumesEditor menuItemId={editingItemId} />
+                </div>
+              ) : (
+                <div className={styles.helperText}>
+                  Сначала создай блюдо, потом можно будет добавлять объёмы.
+                </div>
+              )}
             </div>
           </div>
         </aside>
 
         <section className={styles.content}>
-          <div className={styles.contentTop}>
-            <div>
-              <h2 className={styles.contentTitle}>Список блюд</h2>
-              <div className={styles.contentSubtitle}>
-                Выбери блюдо для редактирования или найди по названию
+          <div className={styles.card}>
+            <div className={styles.cardHeader}>
+              <div>
+                <h2 className={styles.title}>Блюда</h2>
+                <div className={styles.subtitle}>Всего: {itemsWithMeta.length}</div>
               </div>
+
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Поиск по названию, категории, разделу"
+                className={styles.searchInput}
+              />
             </div>
 
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Поиск по блюдам, категории, разделу..."
-              className={styles.searchInput}
-            />
-          </div>
-
-          <div className={styles.itemsGrid}>
-            {itemsWithMeta.map((item) => (
-              <div key={item.id} className={styles.itemCard}>
-                <div className={styles.itemCardTop}>
-                  <div className={styles.itemMain}>
-                    <div className={styles.itemThumbWrap}>
-                      {item.image_url ? (
-                        <img
-                          src={item.image_url}
-                          alt={item.title}
-                          className={styles.itemThumb}
-                        />
-                      ) : (
-                        <div className={styles.itemThumbEmpty} />
-                      )}
-                    </div>
-
-                    <div className={styles.itemInfo}>
-                      <div className={styles.itemTitle}>{item.title}</div>
-                      <div className={styles.itemMeta}>
-                        {item.sectionTitle} / {item.categoryTitle}
-                      </div>
-                      <div className={styles.itemPrice}>
-                        {new Intl.NumberFormat('ru-RU').format(item.price)} ₸
-                      </div>
-
-                      <div className={styles.tags}>
-                        {item.badge_text ? (
-                          <span className={styles.tagDark}>{item.badge_text}</span>
-                        ) : null}
-
-                        {!item.is_available ? (
-                          <span className={styles.tagDanger}>Недоступно</span>
-                        ) : null}
-
-                        {!item.is_active ? (
-                          <span className={styles.tagMuted}>Неактивно</span>
-                        ) : null}
-
-                        <span className={styles.tagMuted}>Порядок: {item.sort_order}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.itemActions}>
-                    <div className={styles.orderButtons}>
-                      <button
-                        type="button"
-                        onClick={() => void moveItem(item.id, 'up')}
-                        className={styles.orderButton}
-                        title="Поднять выше"
-                      >
-                        ↑
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void moveItem(item.id, 'down')}
-                        className={styles.orderButton}
-                        title="Опустить ниже"
-                      >
-                        ↓
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => startEdit(item)}
-                      className={styles.secondaryButton}
-                    >
-                      Редактировать
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(item.id)}
-                      className={styles.deleteButton}
-                    >
-                      Удалить
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-
             {itemsWithMeta.length === 0 ? (
-              <div className={styles.emptyList}>Блюд по текущему фильтру нет</div>
-            ) : null}
+              <div className={styles.emptyState}>Блюд пока нет</div>
+            ) : (
+              <div className={styles.itemsList}>
+                {itemsWithMeta.map((item) => (
+                  <div key={item.id} className={styles.itemCard}>
+                    <div className={styles.itemMain}>
+                      <div className={styles.itemImageWrap}>
+                        {item.image_url ? (
+                          <img
+                            src={item.image_url}
+                            alt={item.title}
+                            className={styles.itemImage}
+                          />
+                        ) : (
+                          <div className={styles.itemImagePlaceholder}>Нет фото</div>
+                        )}
+                      </div>
+
+                      <div className={styles.itemInfo}>
+                        <div className={styles.itemTopRow}>
+                          <h3 className={styles.itemTitle}>{item.title}</h3>
+
+                          <div className={styles.itemBadges}>
+                            {item.badge ? (
+                              <span className={styles.badgeChip}>{item.badge}</span>
+                            ) : null}
+
+                            {!item.is_available ? (
+                              <span className={styles.disabledChip}>Недоступно</span>
+                            ) : null}
+
+                            {!item.is_active ? (
+                              <span className={styles.disabledChip}>Неактивно</span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className={styles.itemMeta}>
+                          <span>{item.sectionTitle}</span>
+                          <span>•</span>
+                          <span>{item.categoryTitle}</span>
+                          <span>•</span>
+                          <span>Порядок: {item.sort_order}</span>
+                        </div>
+
+                        {item.description ? (
+                          <div className={styles.itemDescription}>{item.description}</div>
+                        ) : null}
+
+                        <div className={styles.itemBottomRow}>
+                          <div className={styles.itemPriceWrap}>
+                            <span className={styles.itemPrice}>{formatPrice(item.price)}</span>
+
+                            {item.old_price ? (
+                              <span className={styles.itemOldPrice}>
+                                {formatPrice(item.old_price)}
+                              </span>
+                            ) : null}
+
+                            {item.weight_value ? (
+                              <span className={styles.itemWeight}>{item.weight_value}</span>
+                            ) : null}
+                          </div>
+
+                          <div className={styles.itemActions}>
+                            <button
+                              type="button"
+                              onClick={() => startEdit(item)}
+                              className={styles.secondaryButton}
+                            >
+                              Изменить
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(item.id)}
+                              className={styles.dangerButton}
+                            >
+                              Удалить
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       </div>

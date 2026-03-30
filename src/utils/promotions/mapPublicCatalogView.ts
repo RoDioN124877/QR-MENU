@@ -26,7 +26,7 @@ export const mapPublicCatalogView = (
         const pricing = calculatePromoPrice({
           basePrice: item.price,
           fallbackOldPrice: item.old_price,
-          fallbackBadgeText: item.badge_text,
+          fallbackBadgeText: item.badge,
           promotion: appliedPromotion,
         });
 
@@ -43,7 +43,7 @@ export const mapPublicCatalogView = (
           display_old_price: pricing.displayOldPrice,
           effective_badge_text: pricing.effectiveBadgeText,
           applied_promotion: appliedPromotion,
-          volumes: (item.menu_item_volumes ?? [])
+          volumes: (item.menu_item_sizes ?? item.menu_item_volumes ?? item.volumes ?? [])
             .filter((volume) => volume.is_active)
             .sort((a, b) => a.sort_order - b.sort_order),
         };
