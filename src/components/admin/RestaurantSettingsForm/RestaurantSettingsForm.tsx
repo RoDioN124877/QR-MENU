@@ -5,6 +5,7 @@ type RestaurantSettingsFormValues = {
   name: string;
   address: string;
   phone: string;
+  gis_link: string;
   working_hours: string;
   is_published: boolean;
 };
@@ -41,6 +42,7 @@ export function RestaurantSettingsForm({
       name: values.name.trim(),
       address: values.address.trim(),
       phone: values.phone.trim(),
+      gis_link: values.gis_link.trim(),
       working_hours: values.working_hours.trim(),
       is_published: values.is_published,
     });
@@ -144,6 +146,20 @@ export function RestaurantSettingsForm({
             setValues((prev) => ({
               ...prev,
               phone: event.target.value,
+            }))
+          }
+        />
+      </label>
+      <label className={styles.field}>
+        <span className={styles.label}>сылка на 2гис</span>
+        <input
+          className={styles.input}
+          type="text"
+          value={values.gis_link}
+          onChange={(event) =>
+            setValues((prev) => ({
+              ...prev,
+              gis_link: event.target.value,
             }))
           }
         />

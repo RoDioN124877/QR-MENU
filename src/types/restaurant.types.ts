@@ -5,6 +5,7 @@ export type RestaurantSettings = {
   cover_url: string | null;
   address: string;
   phone: string;
+  gis_link: string;
   working_hours: string;
   is_published: boolean;
   created_at: string;

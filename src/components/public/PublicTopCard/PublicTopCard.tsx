@@ -56,6 +56,13 @@ export function PublicTopCard({ restaurant, onScrollToMenu }: PublicTopCardProps
               {restaurant.phone || 'Не указан'}
             </a>
           </div>
+          <div className={styles.infoCard}>
+            <div className={styles.infoLabel}>как нас найти</div>
+            <a className={styles.infoLink} href={`tel:${restaurant.gis_link}`}>
+              {restaurant.gis_link || 'Не указан'}
+            </a>
+          </div>
+
         </div>
       </div>
     </section>
