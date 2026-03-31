@@ -1,73 +1,382 @@
-# React + TypeScript + Vite
+Ниже готовый `README.md`, который можно вставить в корень проекта.
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+````md id="yns6fy"
+# QR Menu MVP
 
-Currently, two official plugins are available:
+MVP-проект QR-меню для ресторанов на **React + TypeScript + Vite + Supabase**.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Проект включает:
 
-## React Compiler
+- публичную часть с меню и акциями
+- админ-панель для управления разделами, категориями, блюдами, объёмами и настройками ресторана
+- хранение данных в Supabase
+- загрузку изображений в Supabase Storage
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Что умеет проект
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Публичная часть
+- главная страница ресторана
+- просмотр разделов меню
+- просмотр категорий
+- просмотр блюд
+- отображение цен, старых цен, бейджей
+- отображение объёмов/размеров для напитков
+- отображение акций
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### Админка
+- редактирование настроек ресторана
+- управление разделами меню
+- управление категориями
+- создание и редактирование блюд
+- загрузка изображений
+- управление порядком отображения
+- управление объёмами напитков
+- управление акциями
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+---
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Стек
+
+- **React**
+- **TypeScript**
+- **Vite**
+- **React Router**
+- **SCSS Modules**
+- **Supabase**
+  - Database
+  - Storage
+
+---
+
+## Структура проекта
+
+```bash
+src/
+  api/
+    public/
+  app/
+    providers/
+    router/
+    styles/
+  components/
+    admin/
+    public/
+    ui/
+  features/
+    restaurant/
+      hooks/
+      types/
+  hooks/
+  pages/
+    admin/
+    public/
+  types/
+  utils/
+````
+
+### Коротко по папкам
+
+* `api/` — работа с Supabase и API-обёртки
+* `components/admin/` — UI админки
+* `components/public/` — UI публичной части
+* `features/restaurant/` — бизнес-логика, хуки, типы
+* `pages/admin/` — страницы админки
+* `pages/public/` — публичные страницы
+* `types/` — общие типы
+* `utils/` — утилиты, например логика акций и расчёта цен
+
+---
+
+## Основные сущности БД
+
+### `restaurant_settings`
+
+Настройки ресторана:
+
+* название
+* описание
+* адрес
+* телефон
+* whatsapp
+* instagram
+* часы работы
+* логотип
+* обложка
+* валюта
+* опубликовано ли меню
+
+### `menu_sections`
+
+Разделы меню:
+
+* Завтраки
+* Основное меню
+* Напитки
+* Десерты
+* и т.д.
+
+### `categories`
+
+Категории внутри разделов:
+
+* Кофе
+* Лимонады
+* Бургеры
+* Паста
+* и т.д.
+
+### `menu_items`
+
+Блюда:
+
+* название
+* описание
+* цена
+* старая цена
+* бейдж
+* фото
+* доступность
+* активность
+* порядок
+
+### `menu_item_sizes`
+
+Объёмы / размеры блюда или напитка:
+
+* title
+* volume_value
+* price
+* old_price
+* sort_order
+* is_active
+
+### `promotions`
+
+Акции и баннеры
+
+### `promotion_targets`
+
+Связь акции с:
+
+* разделом
+* категорией
+* блюдом
+
+---
+
+## Текущая схема данных, на которую ориентируется проект
+
+### `menu_items`
+
+Важно: в текущем проекте таблица `menu_items` использует поле:
+
+* `badge`
+
+а не:
+
+* `badge_text`
+
+Также у `menu_items` в актуальной схеме нет `updated_at`.
+
+### `menu_item_sizes`
+
+Для объёмов используется таблица:
+
+* `menu_item_sizes`
+
+а не:
+
+* `menu_item_volumes`
+
+Поля объёмов:
+
+* `id`
+* `menu_item_id`
+* `title`
+* `volume_value`
+* `price`
+* `old_price`
+* `sort_order`
+* `is_active`
+* `created_at`
+
+---
+
+## Локальный запуск
+
+### 1. Установить зависимости
+
+```bash
+npm install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### 2. Создать `.env`
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Пример:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```env
+VITE_SUPABASE_URL=your_supabase_url
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+```
+
+### 3. Запустить проект
+
+```bash
+npm run dev
+```
+
+### 4. Сборка
+
+```bash
+npm run build
+```
+
+### 5. Превью сборки
+
+```bash
+npm run preview
+```
+
+---
+
+## Настройка Supabase
+
+Проект ожидает:
+
+* подключённую базу данных Supabase
+* созданные таблицы
+* bucket для изображений блюд, например `menu-items`
+
+Если bucket называется иначе — нужно скорректировать код загрузки изображений.
+
+---
+
+## Важные замечания по архитектуре
+
+### 1. Проект сейчас в состоянии активной доработки
+
+Во время разработки схема БД менялась, поэтому в некоторых местах проекта могли остаться старые поля или старые типы.
+
+### 2. Самые частые причины ошибок
+
+Если что-то не работает, сначала проверь:
+
+* совпадают ли поля в TypeScript и в реальной БД
+* используется ли `badge`, а не `badge_text`
+* используется ли `menu_item_sizes`, а не `menu_item_volumes`
+* передаётся ли `id` при создании записи в таблицах с `text` primary key
+* совпадают ли имена SCSS-классов с JSX
+
+### 3. `menu_items.id`
+
+В текущей схеме `menu_items.id` — это `text`, и он **не генерируется автоматически**.
+Поэтому при создании блюда нужно явно передавать `id`, например через:
+
+```ts
+crypto.randomUUID()
+```
+
+---
+
+## Публичные маршруты
+
+Примерная логика маршрутов:
+
+* `/` — главная публичная страница
+* `/menu` — меню ресторана
+
+---
+
+## Админские маршруты
+
+Примерная логика маршрутов:
+
+* `/admin`
+* `/admin/restaurant`
+* `/admin/sections`
+* `/admin/categories`
+* `/admin/menu-items`
+* `/admin/promotions`
+
+Фактические пути смотри в:
+
+```bash
+src/app/router/
+```
+
+---
+
+## Что ещё можно улучшить
+
+### UI/UX
+
+* сделать более цельный дизайн админки
+* добавить нормальные пустые состояния
+* добавить confirm-модалки вместо `window.confirm`
+* улучшить мобильную адаптацию
+
+### Данные
+
+* привести все типы к одной финальной схеме
+* убрать старые типы и старые API-слои
+* убрать дубли хуков и типов
+* добавить миграции
+
+### Функциональность
+
+* фильтрация по разделам/категориям
+* расписание действия акций
+* привязка акций к нескольким объектам
+* полноценный предпросмотр карточки блюда
+* авторизация для админки
+
+---
+
+## Известные зоны риска
+
+В проекте были моменты, где схема БД менялась по ходу разработки.
+Если после изменения таблиц что-то ломается, в первую очередь проверяй:
+
+* `src/types/`
+* `src/features/restaurant/types/`
+* `src/api/`
+* `src/hooks/`
+* `src/features/restaurant/hooks/`
+
+---
+
+## Рекомендации для разработчиков
+
+Если ты продолжаешь проект:
+
+1. Сначала проверь реальную схему таблиц в Supabase
+2. Потом сверь её с типами TypeScript
+3. Потом проверь API и хуки
+4. Только после этого правь UI
+
+Лучше сначала стабилизировать данные и типы, а уже потом заниматься визуальной частью.
+
+---
+
+## Статус проекта
+
+Проект является MVP и находится в доработке.
+Основная база уже есть, но перед продакшеном желательно:
+
+* вычистить старую схему
+* стабилизировать типы
+* провести рефактор API-слоя
+* привести админку к единому стилю
+
+---
+
+## Автор
+
+Разработка: Rodion / проект QR Menu MVP
+
+```
+
+Могу ещё сразу сделать тебе более сильную версию README: с бейджами, красивой структурой, блоком “Quick Start”, “Troubleshooting” и “Roadmap”.
 ```
